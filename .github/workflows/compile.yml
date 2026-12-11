@@ -14,6 +14,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
       - name: Compile every .lua in scripts/
         shell: pwsh
         run: |
@@ -35,6 +39,26 @@ jobs:
             & $luajit -b $f.FullName $dest
             if ($LASTEXITCODE -ne 0) { throw "Compile failed: $rel" }
             Write-Host "OK  $rel -> $([IO.Path]::GetFileName($dest))"
+          }
+
+      - name: Apply luaprot protection
+        shell: pwsh
+        run: |
+          $prot = Join-Path $PWD "tools\luaprot\luaprot.py"
+          $files = Get-ChildItem (Join-Path $PWD "out") -Filter *.luac -Recurse
+
+          foreach ($f in $files) {
+            # luaprot.py ends in `pause`, which blocks on an interactive key
+            # press; redirecting stdin from NUL makes it return immediately.
+            cmd /c "python `"$prot`" `"$($f.FullName)`" < NUL"
+            if ($LASTEXITCODE -ne 0) { throw "Protection failed: $($f.Name)" }
+
+            $protFile = Join-Path $f.DirectoryName ($f.BaseName + "-prot" + $f.Extension)
+            if (-not (Test-Path $protFile)) { throw "Protected output missing for $($f.Name)" }
+
+            # overwrite the plain .luac with the protected bytes, same name
+            Move-Item -Force $protFile $f.FullName
+            Write-Host "Protected: $($f.Name)"
           }
 
       - uses: actions/upload-artifact@v4

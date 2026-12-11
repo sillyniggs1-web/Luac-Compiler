@@ -18,6 +18,9 @@ jobs:
         shell: pwsh
         run: |
           $luajit = Join-Path $PWD "tools\luajit\luajit.exe"
+          # luajit.exe finds its jit\ modules (bcsave etc.) via LUA_PATH;
+          # compile.bat did this by cd-ing into the luajit folder
+          $env:LUA_PATH = (Join-Path $PWD "tools\luajit\?.lua") + ";;"
           $src    = Join-Path $PWD "scripts"
           $out    = Join-Path $PWD "out"
           New-Item -ItemType Directory -Force $out | Out-Null

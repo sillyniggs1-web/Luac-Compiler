@@ -1,0 +1,41 @@
+name: Compile Lua to .luac
+
+on:
+  push:
+    paths:
+      - 'scripts/**'
+      - 'tools/luajit/**'
+      - '.github/workflows/compile.yml'
+  workflow_dispatch:
+
+jobs:
+  compile:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile every .lua in scripts/
+        shell: pwsh
+        run: |
+          $luajit = Join-Path $PWD "tools\luajit\luajit.exe"
+          $src    = Join-Path $PWD "scripts"
+          $out    = Join-Path $PWD "out"
+          New-Item -ItemType Directory -Force $out | Out-Null
+
+          $files = Get-ChildItem $src -Filter *.lua -Recurse
+          if (-not $files) { throw "No .lua files found in scripts/" }
+
+          foreach ($f in $files) {
+            $rel  = $f.FullName.Substring($src.Length + 1)
+            $dest = Join-Path $out ([IO.Path]::ChangeExtension($rel, ".luac"))
+            New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+            & $luajit -b $f.FullName $dest
+            if ($LASTEXITCODE -ne 0) { throw "Compile failed: $rel" }
+            Write-Host "OK  $rel -> $([IO.Path]::GetFileName($dest))"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compiled-luac
+          path: out/**
+          if-no-files-found: error
